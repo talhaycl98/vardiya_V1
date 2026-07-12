@@ -1,0 +1,559 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Akıllı Vardiya Asistanı</title>
+    <!-- Tailwind CSS (Modern Tasarım) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Vue.js (Dinamik Arayüz Motoru) -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- SheetJS (Excel Çıktısı) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f3f4f6; }
+        .grid-cell { width: 4.5rem; text-align: center; }
+        .fade-enter-active, .fade-leave-active { transition: opacity 0.3s ease; }
+        .fade-enter-from, .fade-leave-to { opacity: 0; }
+    </style>
+</head>
+<body class="text-gray-800 antialiased p-4 md:p-8">
+
+<div id="app" class="max-w-7xl mx-auto space-y-6">
+    <!-- Üst Bilgi -->
+    <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100 flex flex-col md:flex-row justify-between items-start md:items-center">
+        <div>
+            <h1 class="text-2xl font-bold text-gray-900">Mağaza Vardiya Asistanı</h1>
+            <p class="text-gray-500 mt-1 text-sm">Operasyonel kuralları dengede tutarak ekibiniz için en adil haftalık planı saniyeler içinde oluşturun.</p>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        
+        <!-- SOL PANEL: Kurallar ve Personel -->
+        <div class="space-y-6">
+            
+            <!-- Esnek Kurallar -->
+            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <h2 class="text-lg font-semibold border-b pb-2 mb-4">Otomatik Dengeleme Kuralları</h2>
+                <p class="text-xs text-gray-400 mb-4">Bu kurallar plan yapılırken varsayılan olarak gözetilir. Ancak sağdaki tabloda kendiniz bir atama yaparsanız, sistem sizin tercihinize saygı duyup kuralı esnetir.</p>
+                
+                <div class="space-y-3 text-sm">
+                    <label class="flex items-start space-x-3">
+                        <input type="checkbox" v-model="rules.mmTuesdayOff" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                        <span><strong class="font-medium">MM İzin Günü:</strong> Yönetici izin günü standart olarak Salı günüdür.</span>
+                    </label>
+                    <label class="flex items-start space-x-3">
+                        <input type="checkbox" v-model="rules.myMatchMm" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                        <span><strong class="font-medium">MM & MY Uyumu:</strong> MY'nin Full (U) çalıştığı gün, MM'nin izinli (O) olduğu güne denk getirilmeye çalışılır.</span>
+                    </label>
+                    <label class="flex items-start space-x-3">
+                        <input type="checkbox" v-model="rules.opposingShifts" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                        <span><strong class="font-medium">Zıt Vardiya Desteği:</strong> MM ve MY aynı gün mağazadaysa, biri Sabah biri Akşam kapsayacak şekilde dağıtılır.</span>
+                    </label>
+                    <label class="flex items-start space-x-3">
+                        <input type="checkbox" v-model="rules.weekendLimits" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                        <span><strong class="font-medium">Hafta Sonu Yoğunluğu:</strong> Hafta sonları İzin (O) ve Full (U) vardiyası yazılmaz, tüm ana ekip S ve A ile mağazayı destekler.</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Personel Listesi -->
+            <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
+                <div class="flex justify-between items-center border-b pb-2 mb-4">
+                    <h2 class="text-lg font-semibold">Ekip Kadrosu</h2>
+                    <button @click="addStaff" class="text-xs bg-blue-50 text-blue-600 px-3 py-1 rounded hover:bg-blue-100 font-medium">+ Yeni Ekle</button>
+                </div>
+                
+                <div class="space-y-2 max-h-64 overflow-y-auto pr-2">
+                    <div v-for="(person, idx) in staff" :key="person.id" class="flex space-x-2 items-center bg-gray-50 p-2 rounded">
+                        <input v-model="person.name" class="w-full text-sm bg-transparent border-b border-gray-300 focus:outline-none focus:border-blue-500 px-1" placeholder="İsim">
+                        <select v-model="person.role" class="text-xs bg-white border border-gray-300 rounded p-1" @change="handleRoleChange(person)">
+                            <option value="MM">MM (Yönetici)</option>
+                            <option value="MY">MY (Müdür Yrd.)</option>
+                            <option value="FLEX">Tam Zamanlı</option>
+                            <option value="PT">Yarı Zamanlı (PT)</option>
+                        </select>
+                        <button @click="removeStaff(idx)" class="text-red-400 hover:text-red-600" title="Sil">×</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- SAĞ PANEL: Atama Izgarası & Canlı Uyarılar -->
+        <div class="lg:col-span-2 space-y-6">
+            
+            <!-- Canlı Uyarı Paneli -->
+            <transition name="fade">
+                <div v-if="warnings.length > 0" class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-xl shadow-sm">
+                    <div class="flex items-center mb-1">
+                        <span class="font-bold text-yellow-800 text-sm">Dikkat Edilmesi Gerekenler:</span>
+                    </div>
+                    <ul class="list-disc pl-5 text-xs text-yellow-700 space-y-1">
+                        <li v-for="(warn, i) in warnings" :key="i">{{ warn }}</li>
+                    </ul>
+                </div>
+            </transition>
+
+            <!-- Giriş Tablosu -->
+            <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
+                <div class="p-4 bg-gray-50 border-b flex justify-between items-center">
+                    <h2 class="font-semibold text-gray-700">Manuel İzin & Vardiya Atamaları</h2>
+                    <span class="text-xs text-gray-500">Boş bırakılan yerler sistem tarafından dengelenerek doldurulur.</span>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-sm text-left">
+                        <thead class="text-xs text-gray-600 bg-gray-100">
+                            <tr>
+                                <th class="px-4 py-3 font-semibold">Personel</th>
+                                <th v-for="day in days" :key="day" class="px-2 py-3 text-center font-semibold">{{ day }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr v-for="person in staff" :key="person.id" class="border-b last:border-0 hover:bg-gray-50">
+                                <td class="px-4 py-2 font-medium text-gray-800">{{ person.name }} <span class="text-xs text-gray-400 block">{{ roleLabel(person.role) }}</span></td>
+                                <td v-for="(day, dIdx) in days" :key="day" class="px-2 py-2">
+                                    <select v-model="grid[person.id][dIdx]" class="w-full bg-white border border-gray-300 text-gray-700 rounded p-1 focus:ring-1 focus:ring-blue-500 text-center grid-cell">
+                                        <option value=""></option>
+                                        <option v-if="person.role === 'PT'" value="P">P (16:30)</option>
+                                        <option v-if="person.role === 'PT'" value="O">O (İzin)</option>
+                                        
+                                        <option v-if="person.role !== 'PT'" value="S">S (Sabah)</option>
+                                        <option v-if="person.role !== 'PT'" value="A">A (Akşam)</option>
+                                        <option v-if="person.role !== 'PT'" value="U">U (Full)</option>
+                                        <option v-if="person.role !== 'PT'" value="O">O (İzin)</option>
+                                    </select>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="p-4 bg-gray-50 border-t flex items-center justify-between">
+                    <div class="text-xs text-gray-500">
+                        Durum: {{ isComputing ? 'Vardiyalar Hesaplanıyor...' : 'Hazır' }}
+                    </div>
+                    <button @click="generateSchedule" :disabled="isComputing" 
+                            class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center shadow-sm">
+                        <span v-if="isComputing" class="mr-2">⏳</span>
+                        Otomatik Planı Oluştur
+                    </button>
+                </div>
+            </div>
+
+            <!-- Sonuç / Çıktı Alanı -->
+            <transition name="fade">
+                <div v-if="generatedSchedule" class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden mt-6 border-t-4 border-t-green-500">
+                    <div class="p-4 bg-gray-50 border-b flex justify-between items-center">
+                        <div>
+                            <h2 class="font-bold text-gray-800">Hazırlanan Haftalık Plan</h2>
+                            <p class="text-xs text-gray-500 mt-1">Sistem kısıtlamaları dengeledi. Hastalık vb. durumlar için hücreyi "Boş" bırakıp Hızlı Revize edebilirsiniz.</p>
+                        </div>
+                        <div class="flex space-x-2">
+                            <button @click="quickRevise" class="text-xs bg-orange-100 text-orange-700 hover:bg-orange-200 py-2 px-4 rounded font-medium transition">
+                                ↺ Hızlı Revize (Boşluk Doldur)
+                            </button>
+                            <button @click="exportToExcel" class="text-xs bg-green-600 text-white hover:bg-green-700 py-2 px-4 rounded font-medium transition shadow-sm">
+                                ↓ Excel İndir
+                            </button>
+                        </div>
+                    </div>
+                    
+                    <div class="overflow-x-auto p-4">
+                        <table class="w-full text-sm text-center border-collapse">
+                            <thead>
+                                <tr class="bg-gray-100 border-b">
+                                    <th class="p-2 text-left">Personel</th>
+                                    <th v-for="day in days" :key="day" class="p-2 border-l border-gray-200">{{ day }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="person in staff" :key="person.id" class="border-b last:border-0 hover:bg-gray-50">
+                                    <td class="p-2 text-left font-medium text-gray-700">{{ person.name }}</td>
+                                    <td v-for="(day, dIdx) in days" :key="day" class="p-1 border-l border-gray-200">
+                                        <select v-model="generatedSchedule[person.id][dIdx]" 
+                                                class="w-full rounded p-1 text-center font-semibold text-xs border-transparent focus:border-blue-300 focus:ring-0"
+                                                :class="shiftColor(generatedSchedule[person.id][dIdx])">
+                                            <option value="">(Boş)</option>
+                                            <option v-if="person.role === 'PT'" value="P">P</option>
+                                            <option v-if="person.role === 'PT'" value="O">O</option>
+                                            <option v-if="person.role !== 'PT'" value="S">S</option>
+                                            <option v-if="person.role !== 'PT'" value="A">A</option>
+                                            <option v-if="person.role !== 'PT'" value="U">U</option>
+                                            <option v-if="person.role !== 'PT'" value="O">O</option>
+                                        </select>
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </transition>
+
+        </div>
+    </div>
+</div>
+
+<script>
+const { createApp, ref, reactive, computed, watch } = Vue;
+
+const app = createApp({
+    setup() {
+        const days = ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cts', 'Paz'];
+        
+        // Başlangıç Verileri
+        const staff = reactive([
+            { id: '1', name: 'ARZU TAHİROĞLU', role: 'MM' },
+            { id: '2', name: 'ONUR BOĞAHAN', role: 'MY' },
+            { id: '3', name: 'İMRAN ÇAĞLAR', role: 'FLEX' },
+            { id: '4', name: 'MUHAMMED BUDAK', role: 'FLEX' },
+            { id: '5', name: 'EVİN BASILGAN', role: 'FLEX' },
+            { id: '6', name: 'TALHAN YÜCEL', role: 'FLEX' },
+            { id: '7', name: 'AZRA GÜNERİGÖK', role: 'PT' }
+        ]);
+
+        const rules = reactive({
+            mmTuesdayOff: true,
+            myMatchMm: true,
+            opposingShifts: true,
+            weekendLimits: true
+        });
+
+        // Grid (Kullanıcı girişleri)
+        const grid = reactive({});
+        const initGrid = () => {
+            staff.forEach(s => {
+                if (!grid[s.id]) grid[s.id] = ['', '', '', '', '', '', ''];
+            });
+        };
+        initGrid();
+
+        const isComputing = ref(false);
+        const generatedSchedule = ref(null);
+
+        // Yardımcı Fonksiyonlar
+        const roleLabel = (r) => {
+            if(r==='MM') return 'Mağaza Müdürü';
+            if(r==='MY') return 'Müdür Yardımcısı';
+            if(r==='FLEX') return 'Satış Danışmanı';
+            return 'Yarı Zamanlı (PT)';
+        };
+
+        const shiftColor = (shift) => {
+            if(!shift) return 'bg-white text-gray-400 border border-dashed border-gray-300';
+            if(shift === 'O') return 'bg-red-100 text-red-700';
+            if(shift === 'U') return 'bg-purple-100 text-purple-700';
+            if(shift === 'P') return 'bg-yellow-100 text-yellow-700';
+            return 'bg-green-100 text-green-700'; // S, A
+        };
+
+        // Personel Yönetimi
+        const addStaff = () => {
+            const newId = Date.now().toString();
+            staff.push({ id: newId, name: 'Yeni Personel', role: 'FLEX' });
+            grid[newId] = ['', '', '', '', '', '', ''];
+        };
+        const removeStaff = (idx) => {
+            const id = staff[idx].id;
+            staff.splice(idx, 1);
+            delete grid[id];
+        };
+        const handleRoleChange = (person) => {
+            // Rol değişirse vardiyaları temizle
+            grid[person.id] = ['', '', '', '', '', '', ''];
+        };
+
+        // Canlı Uyarılar (Computed)
+        const warnings = computed(() => {
+            const w = [];
+            let mmObj = staff.find(s => s.role === 'MM');
+            let myObj = staff.find(s => s.role === 'MY');
+            
+            if (mmObj && grid[mmObj.id]) {
+                const mmShifts = grid[mmObj.id];
+                // MM Salı Kuralı Ezilmesi
+                if (rules.mmTuesdayOff && mmShifts[1] && mmShifts[1] !== 'O') {
+                    w.push(`${mmObj.name} (MM) izin günü kurallarda Salı görünürken, siz tabloya farklı bir vardiya atadınız. Sistem sizin girişinizi önceliklendirecektir.`);
+                }
+                const mmOffDays = mmShifts.map((val, idx) => val === 'O' ? idx : -1).filter(i => i > -1);
+                
+                if (myObj && grid[myObj.id]) {
+                    const myShifts = grid[myObj.id];
+                    const myUDays = myShifts.map((val, idx) => val === 'U' ? idx : -1).filter(i => i > -1);
+                    
+                    // MY U ve MM O Çakışması Ezilmesi
+                    if (rules.myMatchMm && myUDays.length > 0 && mmOffDays.length > 0) {
+                        const isMatch = myUDays.some(uDay => mmOffDays.includes(uDay));
+                        if (!isMatch) {
+                            w.push(`MY Full (U) gününü, MM'nin İzin (O) gününden farklı bir güne atadınız. Otomatik MY-MM senkronizasyon kuralı bu işlem için esnetilecektir.`);
+                        }
+                    }
+                    
+                    // Zıt Vardiya Çakışması
+                    if (rules.opposingShifts) {
+                        for(let i=0; i<7; i++) {
+                            if((mmShifts[i]==='S' && myShifts[i]==='S') || (mmShifts[i]==='A' && myShifts[i]==='A')) {
+                                w.push(`${days[i]} günü için MM ve MY'ye aynı vardiyayı (${mmShifts[i]}) girdiniz. Zıt vardiya kuralı o gün için devre dışı bırakılacaktır.`);
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (rules.weekendLimits) {
+                staff.forEach(s => {
+                    const shifts = grid[s.id];
+                    if (shifts && (shifts[5] === 'O' || shifts[5] === 'U' || shifts[6] === 'O' || shifts[6] === 'U')) {
+                        w.push(`${s.name} için hafta sonuna İzin (O) veya Full (U) yazıldı. Hafta sonu yasağı bu atama için esnetilecektir.`);
+                    }
+                });
+            }
+
+            return w;
+        });
+
+        // Permütasyon Motoru (JS Implementasyonu)
+        const getUniquePermutations = (elements) => {
+            if (elements.length === 1) return [elements];
+            const perms = [];
+            const seen = new Set();
+            for (let i = 0; i < elements.length; i++) {
+                const el = elements[i];
+                if (seen.has(el)) continue;
+                seen.add(el);
+                const remaining = [...elements.slice(0, i), ...elements.slice(i + 1)];
+                const subPerms = getUniquePermutations(remaining);
+                for (const sub of subPerms) {
+                    perms.push([el, ...sub]);
+                }
+            }
+            return perms;
+        };
+
+        const generateTemplates = (person, preAssign) => {
+            const role = person.role;
+            const templates = [];
+
+            const isValidPreAssign = (candidate) => {
+                for (let i = 0; i < 7; i++) {
+                    if (preAssign[i] !== '' && preAssign[i] !== candidate[i]) return false;
+                }
+                return true;
+            };
+
+            if (role === 'PT') {
+                for (let oDay = 0; oDay < 7; oDay++) {
+                    if (rules.weekendLimits && (oDay === 5 || oDay === 6)) {
+                        // Eğer grid'den özel olarak haftasonu O atanmadıysa yasak
+                        if (preAssign[oDay] !== 'O') continue;
+                    }
+                    const t = Array(7).fill('P');
+                    t[oDay] = 'O';
+                    if (isValidPreAssign(t)) templates.push(t);
+                }
+                return templates.length > 0 ? templates : [preAssign.map(x => x || 'P')]; // Fallback
+            }
+
+            // Flex, MM, MY limitleri (Seçenek 2 uyarlı)
+            const sCount = role === 'MY' ? 3 : 2;
+            const aCount = role === 'MY' ? 2 : 3;
+
+            for (let oDay = 0; oDay < 7; oDay++) {
+                if (role === 'MM' && rules.mmTuesdayOff && preAssign[1] !== 'O' && preAssign[oDay] === '') {
+                    if (oDay !== 1) continue; 
+                }
+                if (rules.weekendLimits && (oDay === 5 || oDay === 6) && preAssign[oDay] !== 'O') continue;
+
+                for (let uDay = 0; uDay < 7; uDay++) {
+                    if (oDay === uDay) continue;
+                    if (rules.weekendLimits && (uDay === 5 || uDay === 6) && preAssign[uDay] !== 'U') continue;
+                    
+                    // MY ve MM senkronizasyonu
+                    if (rules.myMatchMm && role === 'MY' && preAssign[uDay] !== 'U') {
+                        let mmObj = staff.find(s => s.role === 'MM');
+                        if (mmObj) {
+                            let mmO_Day = grid[mmObj.id].indexOf('O');
+                            if(mmO_Day === -1 && rules.mmTuesdayOff) mmO_Day = 1;
+                            
+                            // Eğer MM'nin O gününü biliyorsak ve MY için U atamıyorsak, eşleştirmeye zorla
+                            if(mmO_Day !== -1 && mmO_Day !== uDay && grid[person.id][uDay] === '') continue;
+                        }
+                    }
+
+                    const baseShifts = [...Array(sCount).fill('S'), ...Array(aCount).fill('A')];
+                    const perms = getUniquePermutations(baseShifts);
+                    
+                    for (const combo of perms) {
+                        const t = Array(7).fill('');
+                        t[oDay] = 'O';
+                        t[uDay] = 'U';
+                        let cIdx = 0;
+                        for (let i = 0; i < 7; i++) {
+                            if (t[i] === '') {
+                                t[i] = combo[cIdx++];
+                            }
+                        }
+                        if (isValidPreAssign(t)) templates.push(t);
+                    }
+                }
+            }
+            return templates.length > 0 ? templates : [preAssign.map(x => x || 'S')]; // Fallback to avoid complete crash
+        };
+
+        const validateFullSchedule = (candidate) => {
+            const ptStaff = staff.filter(s => s.role === 'PT');
+            
+            for (let d = 0; d < 7; d++) {
+                let s = 0, a = 0, u = 0, p = 0;
+                let mmVal = null, myVal = null;
+                
+                for (const person of staff) {
+                    const shift = candidate[person.id][d];
+                    if (shift === 'S') s++;
+                    if (shift === 'A') a++;
+                    if (shift === 'U') u++;
+                    if (shift === 'P') p++;
+                    if (person.role === 'MM') mmVal = shift;
+                    if (person.role === 'MY') myVal = shift;
+                }
+
+                // Kapsama Kuralları
+                if ((s + u) < 2) return false;
+                
+                let ptContrib = (d < 5 && p > 0) ? 1 : 0;
+                if ((a + u + ptContrib) < 3) return false;
+
+                // MM & MY Zıtlık
+                if (rules.opposingShifts && mmVal && myVal) {
+                    // Kullanıcı özel atama yaptıysa esnet
+                    const userMM = grid[staff.find(x => x.role === 'MM').id][d];
+                    const userMY = grid[staff.find(x => x.role === 'MY').id][d];
+                    const isOverridden = (userMM && userMY && userMM === userMY);
+                    
+                    if (!isOverridden) {
+                        if (mmVal === 'O' && myVal !== 'U' && !userMY) return false;
+                        if (myVal === 'O' && mmVal !== 'U' && !userMM) return false;
+                        if (['S', 'A'].includes(mmVal) && ['S', 'A'].includes(myVal) && mmVal === myVal) return false;
+                    }
+                }
+            }
+            return true;
+        };
+
+        const generateSchedule = async () => {
+            isComputing.value = true;
+            generatedSchedule.value = null;
+
+            // Alanları (Domain) Çıkar
+            const domains = {};
+            for (const person of staff) {
+                domains[person.id] = generateTemplates(person, grid[person.id]);
+            }
+
+            // Las Vegas Arama Motoru (Tarayıcıyı dondurmamak için asenkron chunk yapısı)
+            const startTime = Date.now();
+            const timeout = 6000; // 6 saniye max
+            let found = false;
+
+            const searchLoop = () => {
+                return new Promise((resolve) => {
+                    const runChunk = () => {
+                        let iterations = 0;
+                        while (iterations < 2000) {
+                            if (Date.now() - startTime > timeout) {
+                                resolve(null);
+                                return;
+                            }
+
+                            const candidate = {};
+                            for (const person of staff) {
+                                const dom = domains[person.id];
+                                candidate[person.id] = dom[Math.floor(Math.random() * dom.length)];
+                            }
+
+                            if (validateFullSchedule(candidate)) {
+                                resolve(candidate);
+                                return;
+                            }
+                            iterations++;
+                        }
+                        // Timeout kullanarak UI'ın nefes almasını sağla
+                        setTimeout(runChunk, 0);
+                    };
+                    runChunk();
+                });
+            };
+
+            const result = await searchLoop();
+
+            if (result) {
+                // Tabloyu göster
+                generatedSchedule.value = JSON.parse(JSON.stringify(result));
+            } else {
+                alert("Uyarı: Girdiğiniz atamalar veya kurallar çok sıkı olduğundan 6 saniye içinde geçerli bir dağılım bulunamadı. Lütfen bazı atamaları silip veya esnek kuralları kapatıp tekrar deneyin.");
+            }
+            
+            isComputing.value = false;
+        };
+
+        const quickRevise = async () => {
+            if (!generatedSchedule.value) return;
+            // Generated schedule'ı grid'e kopyala (Boş olanlar hariç)
+            for(let person of staff) {
+                for(let i=0; i<7; i++) {
+                    grid[person.id][i] = generatedSchedule.value[person.id][i] || '';
+                }
+            }
+            await generateSchedule();
+        };
+
+        const exportToExcel = () => {
+            if (!generatedSchedule.value) return;
+            
+            const wb = XLSX.utils.book_new();
+            const wsData = [
+                ["PERSONEL", "GÖREV", "Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar", "Brüt Saat", "Mola", "Net Saat"]
+            ];
+
+            const shiftNames = {
+                'U': '10:00 - 22:00',
+                'S': '10:00 - 18:00',
+                'A': '14:00 - 22:00',
+                'O': 'İzin',
+                'P': '16:30 - 22:00'
+            };
+
+            staff.forEach(person => {
+                const daysRow = generatedSchedule.value[person.id].map(shift => shiftNames[shift] || shift);
+                const isPt = person.role === 'PT';
+                const row = [
+                    person.name,
+                    roleLabel(person.role),
+                    ...daysRow,
+                    isPt ? "30:00" : "56:00",
+                    isPt ? "3:00" : "7:00",
+                    isPt ? "30:00" : "45:00"
+                ];
+                wsData.push(row);
+            });
+
+            const ws = XLSX.utils.aoa_to_sheet(wsData);
+            XLSX.utils.book_append_sheet(wb, ws, "Haftalık Plan");
+
+            const now = new Date();
+            const dateStr = `${now.getMonth()+1}${now.getDate()}_${now.getHours()}${now.getMinutes()}`;
+            XLSX.writeFile(wb, `Vardiya_Plani_${dateStr}.xlsx`);
+        };
+
+        return {
+            staff, days, rules, grid, warnings, 
+            addStaff, removeStaff, handleRoleChange, roleLabel, shiftColor,
+            generateSchedule, generatedSchedule, isComputing, quickRevise, exportToExcel
+        };
+    }
+});
+
+app.mount('#app');
+</script>
+</body>
+</html>
