@@ -126,13 +126,13 @@
                     </table>
                 </div>
                 
-                <!-- Canlı Uyarı Paneli (ALTA TAŞINDI) -->
+                <!-- Canlı Uyarı Paneli -->
                 <transition name="fade">
                     <div v-if="warnings.length > 0" class="bg-yellow-50 border-t border-yellow-200 p-4">
                         <div class="flex items-center mb-1">
                             <span class="font-bold text-yellow-800 text-sm">⚠️ Kural Dışı Manuel Seçimleriniz:</span>
                         </div>
-                        <ul class="list-disc pl-5 text-xs text-yellow-700 space-y-1">
+                        <ul class="list-disc pl-5 text-xs text-yellow-700 space-y-1 mt-2">
                             <li v-for="(warn, i) in warnings" :key="i">{{ warn }}</li>
                         </ul>
                     </div>
@@ -273,16 +273,33 @@ const app = createApp({
             grid[person.id] = ['', '', '', '', '', '', ''];
         };
 
-        // Canlı Uyarılar (Computed)
+        // Canlı Uyarılar (Computed - ANLIK TEPKİ VEREN KISIM)
         const warnings = computed(() => {
             const w = [];
             let mmObj = staff.find(s => s.role === 'MM');
             let myObj = staff.find(s => s.role === 'MY');
             
+            // --- YENİ EKLENEN KİŞİSEL AŞIRI YÜKLENME KONTROLLERİ ---
+            staff.forEach(s => {
+                const shifts = grid[s.id];
+                if (shifts) {
+                    const oCount = shifts.filter(val => val === 'O').length;
+                    const aCount = shifts.filter(val => val === 'A').length;
+                    
+                    if (oCount > 1 && s.role !== 'PT') {
+                        w.push(`${s.name} için haftada ${oCount} gün İzin (O) seçtiniz. Genelde 1 gün izin kullanılır.`);
+                    }
+                    if (aCount >= 5) {
+                        w.push(`${s.name} için haftada ${aCount} gün Akşam (A) vardiyası seçtiniz. Bu durum personelde yorgunluğa yol açabilir.`);
+                    }
+                }
+            });
+            // -------------------------------------------------------
+
             if (mmObj && grid[mmObj.id]) {
                 const mmShifts = grid[mmObj.id];
                 if (rules.mmTuesdayOff && mmShifts[1] && mmShifts[1] !== 'O') {
-                    w.push(`${mmObj.name} (MM) izin günü kurallarda Salı görünürken, tabloya farklı bir vardiya atadınız. Sistem sizin girişinizi önceliklendirecektir.`);
+                    w.push(`${mmObj.name} (MM) izin günü kurallarda Salı görünürken, tabloya farklı bir vardiya atadınız.`);
                 }
                 const mmOffDays = mmShifts.map((val, idx) => val === 'O' ? idx : -1).filter(i => i > -1);
                 
@@ -293,14 +310,14 @@ const app = createApp({
                     if (rules.myMatchMm && myUDays.length > 0 && mmOffDays.length > 0) {
                         const isMatch = myUDays.some(uDay => mmOffDays.includes(uDay));
                         if (!isMatch) {
-                            w.push(`MY Full (U) gününü, MM'nin İzin (O) gününden farklı bir güne atadınız. Otomatik MY-MM senkronizasyon kuralı esnetilecektir.`);
+                            w.push(`MY Full (U) gününü, MM'nin İzin (O) gününden farklı bir güne atadınız. Otomatik MY-MM kuralı esnetilecektir.`);
                         }
                     }
                     
                     if (rules.opposingShifts) {
                         for(let i=0; i<7; i++) {
                             if((mmShifts[i]==='S' && myShifts[i]==='S') || (mmShifts[i]==='A' && myShifts[i]==='A')) {
-                                w.push(`${days[i]} günü için MM ve MY'ye aynı vardiyayı (${mmShifts[i]}) girdiniz. Zıt vardiya kuralı o gün için devre dışı bırakılacaktır.`);
+                                w.push(`${days[i]} günü için MM ve MY'ye aynı vardiyayı (${mmShifts[i]}) girdiniz. Zıt vardiya kuralı esnetilecektir.`);
                             }
                         }
                     }
@@ -311,12 +328,11 @@ const app = createApp({
                 staff.forEach(s => {
                     const shifts = grid[s.id];
                     if (shifts && (shifts[5] === 'O' || shifts[5] === 'U' || shifts[6] === 'O' || shifts[6] === 'U')) {
-                        w.push(`${s.name} için hafta sonuna İzin (O) veya Full (U) yazıldı. Hafta sonu yasağı bu atama için esnetilecektir.`);
+                        w.push(`${s.name} için hafta sonuna İzin (O) veya Full (U) yazıldı. Hafta sonu yasağı esnetilecektir.`);
                     }
                 });
             }
 
-            // Günlük U ve O limit kontrolleri
             for (let d = 0; d < 7; d++) {
                 let uCount = 0;
                 let oCount = 0;
@@ -325,10 +341,10 @@ const app = createApp({
                     if (grid[person.id] && grid[person.id][d] === 'O') oCount++;
                 }
                 if (rules.maxTwoUPerDay && uCount >= 3) {
-                    w.push(`${days[d]} gününe ${uCount} adet Full (U) vardiyası girdiniz. "Günlük Full Limiti (Maks 2)" kuralı bu işlem için esnetilecektir.`);
+                    w.push(`${days[d]} gününe ${uCount} adet Full (U) vardiyası girdiniz. "Günlük Full Limiti (Maks 2)" kuralı esnetilecektir.`);
                 }
                 if (rules.balancedWeekdays && oCount >= 3) {
-                    w.push(`${days[d]} gününe ${oCount} adet İzin (O) girdiniz. "Adil İzin Dağılımı" kuralı bu işlem için esnetilecektir.`);
+                    w.push(`${days[d]} gününe ${oCount} adet İzin (O) girdiniz. "Adil İzin Dağılımı" kuralı esnetilecektir.`);
                 }
             }
 
@@ -434,19 +450,16 @@ const app = createApp({
                     if (person.role === 'MY') myVal = shift;
                 }
 
-                // Minimum Kapsama Kuralları
                 if ((s + u) < 2) return false;
                 let ptContrib = (d < 5 && p > 0) ? 1 : 0;
                 if ((a + u + ptContrib) < 3) return false;
 
-                // Maksimum U ve O Kuralları (Kullanıcı manuel girmediği sürece)
                 const manualU = staff.filter(person => grid[person.id][d] === 'U').length;
                 if (rules.maxTwoUPerDay && u > Math.max(2, manualU)) return false;
 
                 const manualO = staff.filter(person => grid[person.id][d] === 'O').length;
                 if (rules.balancedWeekdays && o > Math.max(2, manualO)) return false;
 
-                // MM & MY Zıtlık
                 if (rules.opposingShifts && mmVal && myVal) {
                     const userMM = grid[staff.find(x => x.role === 'MM').id][d];
                     const userMY = grid[staff.find(x => x.role === 'MY').id][d];
