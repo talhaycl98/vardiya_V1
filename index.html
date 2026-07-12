@@ -4,9 +4,9 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Akıllı Vardiya Asistanı</title>
-    <!-- Tailwind CSS (Modern Tasarım) -->
+    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    <!-- Vue.js (Dinamik Arayüz Motoru) -->
+    <!-- Vue.js -->
     <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
     <!-- SheetJS (Excel Çıktısı) -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
@@ -37,7 +37,7 @@
             <!-- Esnek Kurallar -->
             <div class="bg-white rounded-xl shadow-sm p-6 border border-gray-100">
                 <h2 class="text-lg font-semibold border-b pb-2 mb-4">Otomatik Dengeleme Kuralları</h2>
-                <p class="text-xs text-gray-400 mb-4">Bu kurallar plan yapılırken varsayılan olarak gözetilir. Ancak sağdaki tabloda kendiniz bir atama yaparsanız, sistem sizin tercihinize saygı duyup kuralı esnetir.</p>
+                <p class="text-xs text-gray-400 mb-4">Bu kurallar plan yapılırken varsayılan olarak gözetilir. Sağdaki tabloda aykırı bir atama yaparsanız, sistem sizin tercihinize saygı duyup o kuralı esnetir.</p>
                 
                 <div class="space-y-3 text-sm">
                     <label class="flex items-start space-x-3">
@@ -46,7 +46,7 @@
                     </label>
                     <label class="flex items-start space-x-3">
                         <input type="checkbox" v-model="rules.myMatchMm" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
-                        <span><strong class="font-medium">MM & MY Uyumu:</strong> MY'nin Full (U) çalıştığı gün, MM'nin izinli (O) olduğu güne denk getirilmeye çalışılır.</span>
+                        <span><strong class="font-medium">MM & MY Uyumu:</strong> MY'nin Full (U) çalıştığı gün, MM'nin izinli (O) olduğu güne denk getirilir.</span>
                     </label>
                     <label class="flex items-start space-x-3">
                         <input type="checkbox" v-model="rules.opposingShifts" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
@@ -54,7 +54,15 @@
                     </label>
                     <label class="flex items-start space-x-3">
                         <input type="checkbox" v-model="rules.weekendLimits" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
-                        <span><strong class="font-medium">Hafta Sonu Yoğunluğu:</strong> Hafta sonları İzin (O) ve Full (U) vardiyası yazılmaz, tüm ana ekip S ve A ile mağazayı destekler.</span>
+                        <span><strong class="font-medium">Hafta Sonu Yoğunluğu:</strong> Hafta sonları İzin (O) ve Full (U) yazılmaz, ana ekip S ve A ile tam destek verir.</span>
+                    </label>
+                    <label class="flex items-start space-x-3">
+                        <input type="checkbox" v-model="rules.maxTwoUPerDay" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                        <span><strong class="font-medium">Günlük Full (U) Limiti:</strong> Aynı güne 3 kişinin Full (U) atması engellenir (Maksimum 2).</span>
+                    </label>
+                    <label class="flex items-start space-x-3">
+                        <input type="checkbox" v-model="rules.balancedWeekdays" class="mt-1 rounded text-blue-600 focus:ring-blue-500">
+                        <span><strong class="font-medium">Adil İzin Dağılımı:</strong> İzinler (O) ve Fuller (U) hafta içine yığılma yapmadan dengeli dağıtılır.</span>
                     </label>
                 </div>
             </div>
@@ -83,18 +91,6 @@
 
         <!-- SAĞ PANEL: Atama Izgarası & Canlı Uyarılar -->
         <div class="lg:col-span-2 space-y-6">
-            
-            <!-- Canlı Uyarı Paneli -->
-            <transition name="fade">
-                <div v-if="warnings.length > 0" class="bg-yellow-50 border-l-4 border-yellow-400 p-4 rounded-r-xl shadow-sm">
-                    <div class="flex items-center mb-1">
-                        <span class="font-bold text-yellow-800 text-sm">Dikkat Edilmesi Gerekenler:</span>
-                    </div>
-                    <ul class="list-disc pl-5 text-xs text-yellow-700 space-y-1">
-                        <li v-for="(warn, i) in warnings" :key="i">{{ warn }}</li>
-                    </ul>
-                </div>
-            </transition>
 
             <!-- Giriş Tablosu -->
             <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden">
@@ -129,9 +125,22 @@
                         </tbody>
                     </table>
                 </div>
+                
+                <!-- Canlı Uyarı Paneli (ALTA TAŞINDI) -->
+                <transition name="fade">
+                    <div v-if="warnings.length > 0" class="bg-yellow-50 border-t border-yellow-200 p-4">
+                        <div class="flex items-center mb-1">
+                            <span class="font-bold text-yellow-800 text-sm">⚠️ Kural Dışı Manuel Seçimleriniz:</span>
+                        </div>
+                        <ul class="list-disc pl-5 text-xs text-yellow-700 space-y-1">
+                            <li v-for="(warn, i) in warnings" :key="i">{{ warn }}</li>
+                        </ul>
+                    </div>
+                </transition>
+
                 <div class="p-4 bg-gray-50 border-t flex items-center justify-between">
-                    <div class="text-xs text-gray-500">
-                        Durum: {{ isComputing ? 'Vardiyalar Hesaplanıyor...' : 'Hazır' }}
+                    <div class="text-xs text-gray-500 font-medium">
+                        Durum: <span :class="isComputing ? 'text-blue-600' : 'text-green-600'">{{ isComputing ? 'Vardiyalar Hesaplanıyor...' : 'Hazır' }}</span>
                     </div>
                     <button @click="generateSchedule" :disabled="isComputing" 
                             class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-6 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center shadow-sm">
@@ -216,7 +225,9 @@ const app = createApp({
             mmTuesdayOff: true,
             myMatchMm: true,
             opposingShifts: true,
-            weekendLimits: true
+            weekendLimits: true,
+            maxTwoUPerDay: true,
+            balancedWeekdays: true
         });
 
         // Grid (Kullanıcı girişleri)
@@ -259,7 +270,6 @@ const app = createApp({
             delete grid[id];
         };
         const handleRoleChange = (person) => {
-            // Rol değişirse vardiyaları temizle
             grid[person.id] = ['', '', '', '', '', '', ''];
         };
 
@@ -271,9 +281,8 @@ const app = createApp({
             
             if (mmObj && grid[mmObj.id]) {
                 const mmShifts = grid[mmObj.id];
-                // MM Salı Kuralı Ezilmesi
                 if (rules.mmTuesdayOff && mmShifts[1] && mmShifts[1] !== 'O') {
-                    w.push(`${mmObj.name} (MM) izin günü kurallarda Salı görünürken, siz tabloya farklı bir vardiya atadınız. Sistem sizin girişinizi önceliklendirecektir.`);
+                    w.push(`${mmObj.name} (MM) izin günü kurallarda Salı görünürken, tabloya farklı bir vardiya atadınız. Sistem sizin girişinizi önceliklendirecektir.`);
                 }
                 const mmOffDays = mmShifts.map((val, idx) => val === 'O' ? idx : -1).filter(i => i > -1);
                 
@@ -281,15 +290,13 @@ const app = createApp({
                     const myShifts = grid[myObj.id];
                     const myUDays = myShifts.map((val, idx) => val === 'U' ? idx : -1).filter(i => i > -1);
                     
-                    // MY U ve MM O Çakışması Ezilmesi
                     if (rules.myMatchMm && myUDays.length > 0 && mmOffDays.length > 0) {
                         const isMatch = myUDays.some(uDay => mmOffDays.includes(uDay));
                         if (!isMatch) {
-                            w.push(`MY Full (U) gününü, MM'nin İzin (O) gününden farklı bir güne atadınız. Otomatik MY-MM senkronizasyon kuralı bu işlem için esnetilecektir.`);
+                            w.push(`MY Full (U) gününü, MM'nin İzin (O) gününden farklı bir güne atadınız. Otomatik MY-MM senkronizasyon kuralı esnetilecektir.`);
                         }
                     }
                     
-                    // Zıt Vardiya Çakışması
                     if (rules.opposingShifts) {
                         for(let i=0; i<7; i++) {
                             if((mmShifts[i]==='S' && myShifts[i]==='S') || (mmShifts[i]==='A' && myShifts[i]==='A')) {
@@ -309,10 +316,26 @@ const app = createApp({
                 });
             }
 
+            // Günlük U ve O limit kontrolleri
+            for (let d = 0; d < 7; d++) {
+                let uCount = 0;
+                let oCount = 0;
+                for (const person of staff) {
+                    if (grid[person.id] && grid[person.id][d] === 'U') uCount++;
+                    if (grid[person.id] && grid[person.id][d] === 'O') oCount++;
+                }
+                if (rules.maxTwoUPerDay && uCount >= 3) {
+                    w.push(`${days[d]} gününe ${uCount} adet Full (U) vardiyası girdiniz. "Günlük Full Limiti (Maks 2)" kuralı bu işlem için esnetilecektir.`);
+                }
+                if (rules.balancedWeekdays && oCount >= 3) {
+                    w.push(`${days[d]} gününe ${oCount} adet İzin (O) girdiniz. "Adil İzin Dağılımı" kuralı bu işlem için esnetilecektir.`);
+                }
+            }
+
             return w;
         });
 
-        // Permütasyon Motoru (JS Implementasyonu)
+        // Permütasyon Motoru
         const getUniquePermutations = (elements) => {
             if (elements.length === 1) return [elements];
             const perms = [];
@@ -344,17 +367,15 @@ const app = createApp({
             if (role === 'PT') {
                 for (let oDay = 0; oDay < 7; oDay++) {
                     if (rules.weekendLimits && (oDay === 5 || oDay === 6)) {
-                        // Eğer grid'den özel olarak haftasonu O atanmadıysa yasak
                         if (preAssign[oDay] !== 'O') continue;
                     }
                     const t = Array(7).fill('P');
                     t[oDay] = 'O';
                     if (isValidPreAssign(t)) templates.push(t);
                 }
-                return templates.length > 0 ? templates : [preAssign.map(x => x || 'P')]; // Fallback
+                return templates.length > 0 ? templates : [preAssign.map(x => x || 'P')]; 
             }
 
-            // Flex, MM, MY limitleri (Seçenek 2 uyarlı)
             const sCount = role === 'MY' ? 3 : 2;
             const aCount = role === 'MY' ? 2 : 3;
 
@@ -368,14 +389,11 @@ const app = createApp({
                     if (oDay === uDay) continue;
                     if (rules.weekendLimits && (uDay === 5 || uDay === 6) && preAssign[uDay] !== 'U') continue;
                     
-                    // MY ve MM senkronizasyonu
                     if (rules.myMatchMm && role === 'MY' && preAssign[uDay] !== 'U') {
                         let mmObj = staff.find(s => s.role === 'MM');
                         if (mmObj) {
                             let mmO_Day = grid[mmObj.id].indexOf('O');
                             if(mmO_Day === -1 && rules.mmTuesdayOff) mmO_Day = 1;
-                            
-                            // Eğer MM'nin O gününü biliyorsak ve MY için U atamıyorsak, eşleştirmeye zorla
                             if(mmO_Day !== -1 && mmO_Day !== uDay && grid[person.id][uDay] === '') continue;
                         }
                     }
@@ -397,14 +415,12 @@ const app = createApp({
                     }
                 }
             }
-            return templates.length > 0 ? templates : [preAssign.map(x => x || 'S')]; // Fallback to avoid complete crash
+            return templates.length > 0 ? templates : [preAssign.map(x => x || 'S')]; 
         };
 
         const validateFullSchedule = (candidate) => {
-            const ptStaff = staff.filter(s => s.role === 'PT');
-            
             for (let d = 0; d < 7; d++) {
-                let s = 0, a = 0, u = 0, p = 0;
+                let s = 0, a = 0, u = 0, p = 0, o = 0;
                 let mmVal = null, myVal = null;
                 
                 for (const person of staff) {
@@ -413,19 +429,25 @@ const app = createApp({
                     if (shift === 'A') a++;
                     if (shift === 'U') u++;
                     if (shift === 'P') p++;
+                    if (shift === 'O') o++;
                     if (person.role === 'MM') mmVal = shift;
                     if (person.role === 'MY') myVal = shift;
                 }
 
-                // Kapsama Kuralları
+                // Minimum Kapsama Kuralları
                 if ((s + u) < 2) return false;
-                
                 let ptContrib = (d < 5 && p > 0) ? 1 : 0;
                 if ((a + u + ptContrib) < 3) return false;
 
+                // Maksimum U ve O Kuralları (Kullanıcı manuel girmediği sürece)
+                const manualU = staff.filter(person => grid[person.id][d] === 'U').length;
+                if (rules.maxTwoUPerDay && u > Math.max(2, manualU)) return false;
+
+                const manualO = staff.filter(person => grid[person.id][d] === 'O').length;
+                if (rules.balancedWeekdays && o > Math.max(2, manualO)) return false;
+
                 // MM & MY Zıtlık
                 if (rules.opposingShifts && mmVal && myVal) {
-                    // Kullanıcı özel atama yaptıysa esnet
                     const userMM = grid[staff.find(x => x.role === 'MM').id][d];
                     const userMY = grid[staff.find(x => x.role === 'MY').id][d];
                     const isOverridden = (userMM && userMY && userMM === userMY);
@@ -444,16 +466,13 @@ const app = createApp({
             isComputing.value = true;
             generatedSchedule.value = null;
 
-            // Alanları (Domain) Çıkar
             const domains = {};
             for (const person of staff) {
                 domains[person.id] = generateTemplates(person, grid[person.id]);
             }
 
-            // Las Vegas Arama Motoru (Tarayıcıyı dondurmamak için asenkron chunk yapısı)
             const startTime = Date.now();
-            const timeout = 6000; // 6 saniye max
-            let found = false;
+            const timeout = 6000; 
 
             const searchLoop = () => {
                 return new Promise((resolve) => {
@@ -477,7 +496,6 @@ const app = createApp({
                             }
                             iterations++;
                         }
-                        // Timeout kullanarak UI'ın nefes almasını sağla
                         setTimeout(runChunk, 0);
                     };
                     runChunk();
@@ -487,7 +505,6 @@ const app = createApp({
             const result = await searchLoop();
 
             if (result) {
-                // Tabloyu göster
                 generatedSchedule.value = JSON.parse(JSON.stringify(result));
             } else {
                 alert("Uyarı: Girdiğiniz atamalar veya kurallar çok sıkı olduğundan 6 saniye içinde geçerli bir dağılım bulunamadı. Lütfen bazı atamaları silip veya esnek kuralları kapatıp tekrar deneyin.");
@@ -498,7 +515,6 @@ const app = createApp({
 
         const quickRevise = async () => {
             if (!generatedSchedule.value) return;
-            // Generated schedule'ı grid'e kopyala (Boş olanlar hariç)
             for(let person of staff) {
                 for(let i=0; i<7; i++) {
                     grid[person.id][i] = generatedSchedule.value[person.id][i] || '';
